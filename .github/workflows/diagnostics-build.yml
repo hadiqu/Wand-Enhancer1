@@ -1,0 +1,27 @@
+name: Build Wand Diagnostics
+on:
+  push:
+    branches: [safe-rebuild]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish standalone executable
+        run: dotnet publish src/WandDiagnostics.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Join-Path $PWD 'publish/WandDiagnostics.exe') -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Smoke test failed: $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WandDiagnostics-win-x64
+          path: publish/WandDiagnostics.exe
+          if-no-files-found: error
