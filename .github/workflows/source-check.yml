@@ -1,0 +1,29 @@
+name: Check original WandEnhancer source
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify required C# source files
+        shell: pwsh
+        run: |
+          $project = Get-Item WandEnhancer/WandEnhancer.csproj
+          [xml]$xml = Get-Content -LiteralPath $project.FullName -Raw
+          $missing = @(
+            foreach ($node in $xml.SelectNodes("//*[local-name()='Compile'][@Include]")) {
+              $path = $node.GetAttribute('Include')
+              if ($path -match '[*?]') { continue }
+              if (!(Test-Path -LiteralPath (Join-Path $project.DirectoryName $path) -PathType Leaf)) { $path }
+            }
+          )
+          if ($missing.Count -gt 0) {
+            foreach ($path in $missing) { Write-Host "::error file=WandEnhancer/WandEnhancer.csproj::Missing source: $path" }
+            throw "Original source is incomplete. Resolve the missing source through authorized upstream changes before attempting a build."
+          }
+          Write-Host 'All explicitly referenced C# source files exist.'
